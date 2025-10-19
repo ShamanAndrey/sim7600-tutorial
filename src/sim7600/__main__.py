@@ -48,15 +48,11 @@ def main():
     )
 
     # SMS send subcommand
-    send_parser = sms_subparsers.add_parser(
-        "send", help="Send an SMS message"
-    )
+    send_parser = sms_subparsers.add_parser("send", help="Send an SMS message")
     send_parser.add_argument("recipient", help="Phone number (e.g., +1234567890)")
     send_parser.add_argument("message", help="Message text to send")
     send_parser.add_argument(
-        "--port",
-        default="auto",
-        help="Serial port or 'auto' to auto-detect"
+        "--port", default="auto", help="Serial port or 'auto' to auto-detect"
     )
     send_parser.add_argument(
         "--baud", type=int, default=115200, help="Baud rate (default: 115200)"
@@ -65,7 +61,7 @@ def main():
         "--encoding",
         default="auto",
         choices=["auto", "gsm", "ucs2"],
-        help="Character encoding: auto (default), gsm (ASCII), ucs2 (Unicode/emoji)"
+        help="Character encoding: auto (default), gsm (ASCII), ucs2 (Unicode/emoji)",
     )
     send_parser.add_argument(
         "--echo", action="store_true", help="Echo raw serial lines (debug)"
@@ -86,19 +82,27 @@ def main():
     voice_subparsers = voice_parser.add_subparsers(
         dest="voice_command", help="Voice actions"
     )
-    dial_parser = voice_subparsers.add_parser(
-        "dial", help="Make a phone call (coming soon)"
+    dial_parser = voice_subparsers.add_parser("dial", help="Place a phone call")
+    dial_parser.add_argument("number", help="Phone number to call (e.g., +1234567890)")
+    dial_parser.add_argument(
+        "--port", default="auto", help="Serial port or 'auto' to auto-detect"
     )
-    dial_parser.add_argument("number", help="Phone number to call")
+    dial_parser.add_argument(
+        "--baud", type=int, default=115200, help="Baud rate (default: 115200)"
+    )
+    dial_parser.add_argument(
+        "--echo", action="store_true", help="Echo raw serial lines (debug)"
+    )
+    dial_parser.add_argument(
+        "--wait", type=float, default=60.0, help="Wait seconds for call progress"
+    )
 
     # Voice listen subcommand
     listen_parser = voice_subparsers.add_parser(
         "listen", help="Listen for incoming calls (RING/CLIP)"
     )
     listen_parser.add_argument(
-        "--port",
-        default="auto",
-        help="Serial port or 'auto' to auto-detect"
+        "--port", default="auto", help="Serial port or 'auto' to auto-detect"
     )
     listen_parser.add_argument(
         "--baud", type=int, default=115200, help="Baud rate (default: 115200)"
@@ -110,20 +114,13 @@ def main():
     # Dashboard subcommand
     dashboard_parser = subparsers.add_parser("dashboard", help="Launch web dashboard")
     dashboard_parser.add_argument(
-        "--host",
-        default="127.0.0.1",
-        help="Host to bind to (default: 127.0.0.1)"
+        "--host", default="127.0.0.1", help="Host to bind to (default: 127.0.0.1)"
     )
     dashboard_parser.add_argument(
-        "--port",
-        type=int,
-        default=5000,
-        help="Port to bind to (default: 5000)"
+        "--port", type=int, default=5000, help="Port to bind to (default: 5000)"
     )
     dashboard_parser.add_argument(
-        "--debug",
-        action="store_true",
-        help="Enable debug mode"
+        "--debug", action="store_true", help="Enable debug mode"
     )
 
     args = parser.parse_args()
@@ -155,9 +152,9 @@ def main():
             # Import and initialize modem
             from .modem import Modem, find_sim7600_port
             from .logger_config import setup_logging
-            
+
             logger = setup_logging(None, console=True)
-            
+
             # Auto-detect or use specified port
             port = args.port
             if port.lower() == "auto":
@@ -167,17 +164,19 @@ def main():
                     port = detected_port
                     logger.info(f"Found SIM7600 modem on {port}")
                 else:
-                    logger.error("Could not find SIM7600 modem. Specify --port manually.")
+                    logger.error(
+                        "Could not find SIM7600 modem. Specify --port manually."
+                    )
                     sys.exit(1)
             else:
                 logger.info(f"Using specified port: {port}")
-            
+
             # Open modem
             modem = Modem(port, args.baud, echo_raw=args.echo)
             try:
                 modem.open()
                 logger.info(f"Connected to modem on {port}")
-                
+
                 # Send SMS
                 logger.info(f"Sending SMS to {args.recipient}...")
                 logger.info(f"Message: {args.message}")
@@ -188,7 +187,7 @@ def main():
                     logger.error("❌ Failed to send SMS")
                     logger.error("Try running with --echo flag to see modem responses")
                     sys.exit(1)
-                    
+
             except ValueError as e:
                 logger.error(f"Invalid input: {e}")
                 sys.exit(1)
@@ -207,13 +206,40 @@ def main():
             gps_parser.print_help()
     elif args.command == "voice":
         if args.voice_command == "dial":
-            print("📞 Voice calling feature coming soon!")
-            print(f"Will call: {args.number}")
-            sys.exit(1)
+            # Place a voice call
+            from .modem import Modem, find_sim7600_port
+
+            port = args.port
+            if port.lower() == "auto":
+                port = find_sim7600_port()
+                if not port:
+                    print("❌ Modem not found. Specify --port.")
+                    sys.exit(1)
+
+            modem = Modem(port, args.baud, echo_raw=args.echo)
+            try:
+                modem.open()
+                print(f"📞 Dialing {args.number} ...")
+                ok = modem.dial(args.number, wait_seconds=args.wait)
+                if ok:
+                    print("Call command accepted / in progress.")
+                else:
+                    print("Dial failed or no progress.")
+                sys.exit(0 if ok else 1)
+            except KeyboardInterrupt:
+                # Allow user to hang up with Ctrl+C
+                try:
+                    modem.hangup()
+                except Exception:
+                    pass
+                print("Call aborted.")
+                sys.exit(1)
+            finally:
+                modem.close()
         elif args.voice_command == "listen":
             # Listen for incoming calls
             from .modem import Modem, find_sim7600_port
-            
+
             # Resolve port
             port = args.port
             if port.lower() == "auto":
@@ -221,18 +247,18 @@ def main():
                 if not port:
                     print("❌ Modem not found. Specify --port.")
                     sys.exit(1)
-            
+
             modem = Modem(port, args.baud, echo_raw=args.echo)
             try:
                 modem.open()
                 modem.init_voice_listen()
                 print("📞 Listening for incoming calls... (Ctrl+C to stop)")
-                
+
                 while True:
                     line = modem.readline()
                     if not line:
                         continue
-                    
+
                     # Typical indications:
                     # RING
                     # +CLIP: "+1234567890",145,,,"",0
@@ -250,6 +276,7 @@ def main():
     elif args.command == "dashboard":
         try:
             from sim7600_dashboard import run_dashboard
+
             run_dashboard(host=args.host, port=args.port, debug=args.debug)
         except ImportError:
             print("❌ Dashboard not installed!")

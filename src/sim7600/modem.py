@@ -93,9 +93,9 @@ class Modem:
         """
         for cmd in (
             "AT",
-            "AT+CMEE=2",     # verbose errors
-            "AT+CLIP=1",     # enable caller ID reporting: +CLIP: "<num>",...
-            "AT+CRC=1",      # extended ring indications (optional)
+            "AT+CMEE=2",  # verbose errors
+            "AT+CLIP=1",  # enable caller ID reporting: +CLIP: "<num>",...
+            "AT+CRC=1",  # extended ring indications (optional)
         ):
             self.write_cmd(cmd)
             self._drain(0.5)
@@ -234,6 +234,71 @@ class Modem:
             if self.echo_raw:
                 print(f"Exception while sending SMS: {e}")
             return False
+
+    def dial(self, phone_number: str, wait_seconds: float = 60.0) -> bool:
+        """
+        Place a voice call using ATD and stream call indications.
+        Returns True if command accepted and call progressed, False on immediate error.
+        """
+        if not self.ser or not self.ser.is_open:
+            raise RuntimeError("Serial port not open")
+        if not phone_number:
+            raise ValueError("Phone number cannot be empty")
+
+        # Ensure basic voice indicators
+        for cmd in ("AT", "AT+CMEE=2", "AT+CLCC=1", "AT+CRC=1"):
+            self.write_cmd(cmd)
+            self._drain(0.2)
+
+        # Dial
+        self.write_cmd(f"ATD{phone_number};")
+        # Read responses for a while
+        t0 = time.time()
+        accepted = False
+        while time.time() - t0 < wait_seconds:
+            line = self.readline()
+            if not line:
+                continue
+            if self.echo_raw:
+                print(line)
+            if line == "OK":
+                accepted = True
+            elif line in ("BUSY", "NO CARRIER", "NO ANSWER", "ERROR"):
+                return accepted
+            elif line.startswith("+CLCC:"):
+                # call list change; informative only
+                accepted = True
+            elif line.startswith("+CRING:") or line.startswith("RING"):
+                # inbound ring during dialing; ignore
+                pass
+        return accepted
+
+    def hangup(self) -> bool:
+        """Hang up an ongoing call using ATH."""
+        if not self.ser or not self.ser.is_open:
+            raise RuntimeError("Serial port not open")
+        self.write_cmd("ATH")
+        # Read a couple lines to consume OK/NO CARRIER
+        t0 = time.time()
+        while time.time() - t0 < 2.0:
+            line = self.readline()
+            if line in ("OK", "NO CARRIER"):
+                return True
+        return False
+
+    def answer(self) -> bool:
+        """Answer an incoming call using ATA."""
+        if not self.ser or not self.ser.is_open:
+            raise RuntimeError("Serial port not open")
+        self.write_cmd("ATA")
+        t0 = time.time()
+        while time.time() - t0 < 5.0:
+            line = self.readline()
+            if line in ("OK", "CONNECT"):
+                return True
+            if line in ("NO CARRIER", "BUSY", "NO ANSWER", "ERROR"):
+                return False
+        return False
 
     def lines(self) -> Iterable[str]:
         while True:

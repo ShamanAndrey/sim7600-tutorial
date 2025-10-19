@@ -47,6 +47,16 @@ python -m sim7600 voice listen --echo          # Show raw RING/CLIP lines
 
 Output includes `RING` and `+CLIP: "+123..."` lines when calls arrive.
 
+### ☎️ Voice - Dial a Call
+
+```powershell
+python -m sim7600 voice dial "+1234567890"    # Auto-detect port and dial
+python -m sim7600 voice dial "+1234567890" --port COM10 --echo
+```
+
+- Ctrl+C to abort; the tool attempts to hang up.
+- Output will show OK / call progress lines.
+
 ## Common Options
 
 | Option         | Description                  | Example                |
@@ -234,5 +244,6 @@ python -m sim7600 sms --help          # SMS commands
 python -m sim7600 sms send --help     # Send options
 python -m sim7600 sms receive --help  # Receive options
 python -m sim7600 voice listen --help # Voice listen options
+python -m sim7600 voice dial --help   # Voice dial options
 python -m sim7600 dashboard --help    # Dashboard options
 ```
